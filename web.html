@@ -1,0 +1,1565 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>متتبع سحب مياه الصرف الصحي</title>
+    <!-- تحميل خط تجوال العربي العصري -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <!-- تحميل مكتبة Tailwind CSS للتصميم -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تحميل مكتبة Chart.js للرسومات البيانية -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- أيقونات FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Tajawal', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+        .glass-card {
+            backdrop-filter: blur(12px);
+            transition: all 0.25s ease;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 antialiased min-h-screen flex flex-col">
+
+    <!-- حاوية التنبيهات العائمة (Toast) -->
+    <div id="toast-container" class="fixed bottom-5 left-5 z-50 flex flex-col gap-2"></div>
+
+    <!-- نافذة تأكيد الحذف المخصصة -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 transform transition-all">
+            <div class="flex items-center gap-3 text-rose-600 dark:text-rose-400 mb-3">
+                <div class="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <h3 class="text-xl font-bold text-slate-800 dark:text-white" id="modal-title">تأكيد الإجراء</h3>
+            </div>
+            <p class="text-slate-600 dark:text-slate-300 mb-6" id="modal-message">هل أنت متأكد من رغبتك في إتمام هذا الإجراء؟</p>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium transition">إلغاء</button>
+                <button id="modal-confirm-btn" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-medium shadow-md transition">تأكيد</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة المزامنة بين الأجهزة (Sync Code Modal) -->
+    <div id="sync-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 transform transition-all">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex items-center gap-2.5 text-emerald-600 dark:text-emerald-400">
+                    <i class="fa-solid fa-cloud-arrow-up text-xl"></i>
+                    <h3 class="text-lg font-bold text-slate-800 dark:text-white">المزامنة السحابية بين الأجهزة</h3>
+                </div>
+                <button onclick="closeSyncModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
+                بياناتك محفوظة تلقائياً في السحابة للأبد. لفتح نفس السجل من جوال آخر، انسخ <strong>رمز المزامنة</strong> الخاص بك وأدخله في الجهاز الآخر:
+            </p>
+
+            <div class="bg-slate-100 dark:bg-slate-800 p-3.5 rounded-xl mb-4 flex items-center justify-between border border-slate-200 dark:border-slate-700">
+                <div>
+                    <span class="block text-[11px] text-slate-500 dark:text-slate-400">رمز المزامنة الحالي:</span>
+                    <span id="current-sync-code-display" class="font-mono font-extrabold text-base text-emerald-700 dark:text-emerald-300 tracking-wider select-all">---</span>
+                </div>
+                <button onclick="copySyncCode()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5">
+                    <i class="fa-regular fa-copy"></i>
+                    <span>نسخ الرمز</span>
+                </button>
+            </div>
+
+            <div class="space-y-2 mb-5">
+                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">ربط برمز من جهاز آخر:</label>
+                <div class="flex gap-2">
+                    <input type="text" id="new-sync-code-input" placeholder="أدخل رمز المزامنة هنا..." class="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-mono text-slate-800 dark:text-white outline-none focus:border-emerald-500">
+                    <button onclick="applyNewSyncCode()" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition">
+                        ربط
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex justify-end">
+                <button onclick="closeSyncModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium transition">إغلاق</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- الهيدر العلوي -->
+    <header class="bg-gradient-to-l from-slate-900 via-teal-900 to-emerald-900 text-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+            <div class="flex flex-col lg:flex-row justify-between items-center gap-4">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center text-2xl text-emerald-300 shadow-inner border border-white/10">
+                        <i class="fa-solid fa-truck-droplet"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2.5 flex-wrap">
+                            <h1 class="text-2xl font-extrabold tracking-tight">متتبع سحب مياه الصرف الصحي</h1>
+                            <!-- مؤشر حالة الحفظ السحابي -->
+                            <button onclick="openSyncModal()" id="cloud-status-badge" class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 hover:bg-emerald-500/30 transition" title="انقر لإدارة المزامنة السحابية بين الأجهزة">
+                                <i class="fa-solid fa-cloud-check text-emerald-300" id="cloud-status-icon"></i>
+                                <span id="cloud-status-text">جاري الاتصال بالسحابة...</span>
+                            </button>
+                        </div>
+                        <p class="text-emerald-100/80 text-sm mt-0.5">رصد عدد مرات السحب الشهرية والسنوية، حساب الفواصل الزمنية، والتكاليف الثابتة</p>
+                    </div>
+                </div>
+
+                <!-- أزرار الإدارة والوضع الليلي -->
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <!-- زر تعديل السعر الافتراضي السريع -->
+                    <div class="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-xl border border-white/15 text-sm">
+                        <i class="fa-solid fa-tag text-amber-300"></i>
+                        <span class="text-emerald-100">تكلفة السحبة:</span>
+                        <input type="number" id="global-cost-input" value="120" min="1" step="any" onchange="updateDefaultCost(this.value)" class="w-14 bg-white/20 text-white font-bold text-center rounded-lg px-1 py-0.5 outline-none focus:ring-2 focus:ring-emerald-400">
+                        <span class="text-xs text-emerald-200">ر.س</span>
+                    </div>
+
+                    <button onclick="openSyncModal()" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-medium transition flex items-center gap-2 border border-white/15" title="رمز المزامنة السحابية لفتح البيانات من جوال آخر">
+                        <i class="fa-solid fa-key text-sky-300"></i>
+                        <span>رمز المزامنة</span>
+                    </button>
+
+                    <button onclick="loadSampleData()" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-medium transition flex items-center gap-2 border border-white/15" title="تحميل بيانات تجريبية">
+                        <i class="fa-solid fa-wand-magic-sparkles text-amber-300"></i>
+                        <span>بيانات تجريبية</span>
+                    </button>
+
+                    <button onclick="exportCSV()" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-medium transition flex items-center gap-2 border border-white/15">
+                        <i class="fa-solid fa-file-excel text-emerald-300"></i>
+                        <span>تصدير Excel</span>
+                    </button>
+
+                    <button onclick="toggleTheme()" id="theme-toggle-btn" class="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition border border-white/15" title="تبديل الوضع الليلي / النهاري">
+                        <i class="fa-solid fa-moon" id="theme-icon"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- المحتوى الرئيسي -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- القسم 1: البطاقات الإحصائية الأربعة (KPIs) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- البطاقة 1: آخر سحبة والمدة المنقضية -->
+            <div class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200/80 dark:border-slate-800 relative overflow-hidden">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-sm font-bold text-slate-500 dark:text-slate-400">آخر عملية سحب</span>
+                    <span class="w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+                        <i class="fa-solid fa-calendar-check"></i>
+                    </span>
+                </div>
+                <div class="text-xl font-extrabold text-slate-800 dark:text-white mb-1.5" id="kpi-last-date">--/--/----</div>
+                <div class="text-xs font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 inline-block px-2.5 py-1 rounded-lg" id="kpi-days-since">
+                    لا توجد سحبات مسجلة
+                </div>
+            </div>
+
+            <!-- البطاقة 2: متوسط الفاصل الزمني والتوقع القادم -->
+            <div class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200/80 dark:border-slate-800 relative overflow-hidden">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-sm font-bold text-slate-500 dark:text-slate-400">متوسط المدة والتوقع القادم</span>
+                    <span class="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                        <i class="fa-solid fa-hourglass-half"></i>
+                    </span>
+                </div>
+                <div class="text-xl font-extrabold text-slate-800 dark:text-white mb-1.5" id="kpi-avg-days">كل -- يوم</div>
+                <div class="text-xs font-medium text-sky-700 dark:text-sky-300" id="kpi-next-date">
+                    الموعد المتوقع: --/--/----
+                </div>
+            </div>
+
+            <!-- البطاقة 3: سحبات الشهر الحالي / المختار -->
+            <div class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200/80 dark:border-slate-800 relative overflow-hidden">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-sm font-bold text-slate-500 dark:text-slate-400" id="kpi-month-title">سحبات الشهر الحالي</span>
+                    <span class="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                        <i class="fa-solid fa-truck-fast"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-2 mb-1.5">
+                    <span class="text-2xl font-extrabold text-slate-800 dark:text-white" id="kpi-month-count">0 مرات</span>
+                    <span class="text-xs font-bold px-2 py-0.5 rounded-md hidden" id="kpi-month-alert">سحب مرتفع!</span>
+                </div>
+                <div class="text-xs font-medium text-slate-500 dark:text-slate-400" id="kpi-month-cost">
+                    التكلفة الشهرية: 0 ر.س
+                </div>
+            </div>
+
+            <!-- البطاقة 4: إجمالي السحبات والتكلفة الكلية -->
+            <div class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200/80 dark:border-slate-800 relative overflow-hidden">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-sm font-bold text-slate-500 dark:text-slate-400" id="kpi-year-label">إجمالي السنة المختارة</span>
+                    <span class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <i class="fa-solid fa-sack-dollar"></i>
+                    </span>
+                </div>
+                <div class="text-2xl font-extrabold text-slate-800 dark:text-white mb-1.5" id="kpi-year-count">0 سحبة</div>
+                <div class="text-xs font-bold text-emerald-700 dark:text-emerald-400" id="kpi-year-cost">
+                    إجمالي التكلفة: 0 ر.س
+                </div>
+            </div>
+        </section>
+
+        <!-- القسم 2: نموذج التسجيل السريع + الرسم البياني للمقارنة الشهرية -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- نموذج الإضافة والتعديل المبسط (4 أعمدة) -->
+            <div class="lg:col-span-4 glass-card bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-200/80 dark:border-slate-800 h-fit">
+                <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <h2 class="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-circle-plus text-emerald-600 dark:text-emerald-400"></i>
+                        <span id="form-title">تسجيل عملية سحب جديدة</span>
+                    </h2>
+                    <button type="button" id="cancel-edit-btn" onclick="resetForm()" class="hidden text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-lg transition">
+                        إلغاء
+                    </button>
+                </div>
+
+                <form id="pull-form" onsubmit="handleFormSubmit(event)" class="space-y-4">
+                    <input type="hidden" id="entry-id">
+
+                    <!-- تاريخ السحب -->
+                    <div>
+                        <div class="flex justify-between items-center mb-1.5">
+                            <label for="entry-date" class="block text-sm font-bold text-slate-700 dark:text-slate-300">تاريخ السحب <span class="text-rose-500">*</span></label>
+                            <button type="button" onclick="setTodayDate()" class="text-xs text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-lg transition">
+                                <i class="fa-regular fa-calendar-check ml-1"></i>اليوم
+                            </button>
+                        </div>
+                        <input type="date" id="entry-date" required class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-3 text-slate-800 dark:text-white font-medium focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900 outline-none transition">
+                    </div>
+
+                    <!-- ملاحظات اختيارية -->
+                    <div>
+                        <label for="entry-notes" class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">ملاحظات <span class="text-slate-400 font-normal text-xs">(اختياري)</span></label>
+                        <input type="text" id="entry-notes" placeholder="مثال: سحب صباحي، بعد الأمطار، ضيوف..." class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3.5 py-3 text-slate-800 dark:text-white focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-200 dark:focus:ring-emerald-900 outline-none transition">
+                    </div>
+
+                    <!-- تنبيه التكلفة الثابتة التلقائية -->
+                    <div class="flex items-center justify-between bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50 rounded-xl px-4 py-3 text-sm">
+                        <span class="text-slate-600 dark:text-slate-300 font-medium flex items-center gap-2">
+                            <i class="fa-solid fa-receipt text-emerald-600 dark:text-emerald-400"></i>
+                            التكلفة المسجلة تلقائياً:
+                        </span>
+                        <span class="font-extrabold text-emerald-700 dark:text-emerald-300 text-base" id="form-fixed-cost-display">120 ر.س</span>
+                    </div>
+
+                    <button type="submit" id="submit-btn" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-l from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-base shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-check-circle"></i>
+                        <span id="submit-btn-text">تسجيل السحبة (120 ر.س)</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- الرسم البياني الرئيسي: المقارنة الشهرية بين سنتين (8 أعمدة) -->
+            <div class="lg:col-span-8 glass-card bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                            <i class="fa-solid fa-chart-column text-emerald-600 dark:text-emerald-400"></i>
+                            <span>المقارنة الشهرية للسحبات والتكاليف</span>
+                        </h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">قارن عدد مرات السحب أو التكلفة الشهرية بين سنتين مختلفتين</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- أزرار التبديل بين عدد المرات والتكلفة -->
+                        <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200/60 dark:border-slate-700">
+                            <button type="button" id="metric-count-btn" onclick="setChartMetric('count')" class="px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-sm transition">
+                                عدد المرات
+                            </button>
+                            <button type="button" id="metric-cost-btn" onclick="setChartMetric('cost')" class="px-3 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
+                                التكلفة (ر.س)
+                            </button>
+                        </div>
+
+                        <!-- اختيار السنوات -->
+                        <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+                            <select id="primary-year-select" onchange="updateDashboard()" class="bg-transparent text-xs font-bold text-slate-800 dark:text-white outline-none cursor-pointer"></select>
+                            <span class="text-slate-300 dark:text-slate-600 mx-1">مقابل</span>
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+                            <select id="compare-year-select" onchange="updateDashboard()" class="bg-transparent text-xs font-bold text-slate-700 dark:text-slate-300 outline-none cursor-pointer">
+                                <option value="none">بدون مقارنة</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- حاوية الرسم البياني -->
+                <div class="relative w-full h-72 sm:h-80">
+                    <canvas id="monthlyChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- القسم 3: رسومات تحليلية إضافية (الفاصل الزمني بالأيام + المقارنة السنوية) -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- رسم الفواصل الزمنية بالأيام بين كل سحبة وأخرى -->
+            <div class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-200/80 dark:border-slate-800">
+                <div class="mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
+                    <h2 class="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-wave-square text-sky-600 dark:text-sky-400"></i>
+                        <span>الفاصل الزمني بين السحبات (عدد الأيام)</span>
+                    </h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">يوضح عدد الأيام الفاصلة بين كل عملية سحب والتي تليها</p>
+                </div>
+                <div class="relative w-full h-64">
+                    <canvas id="intervalChart"></canvas>
+                </div>
+            </div>
+
+            <!-- رسم المقارنة السنوية الشاملة -->
+            <div class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-200/80 dark:border-slate-800">
+                <div class="mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
+                    <h2 class="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-layer-group text-amber-500"></i>
+                        <span>إجمالي السحبات والتكاليف حسب السنوات</span>
+                    </h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">مقارنة سنوية شاملة لعدد مرات السحب وإجمالي التكلفة (ر.س)</p>
+                </div>
+                <div class="relative w-full h-64">
+                    <canvas id="yearlyChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- القسم 4: سجل السحبات التفصيلي -->
+        <section class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-200/80 dark:border-slate-800">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-list-check text-emerald-600 dark:text-emerald-400"></i>
+                        <span>سجل عمليات السحب والمدد الزمنية</span>
+                    </h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">يوضح ترتيب السحبة داخل الشهر، الفاصل الزمني بالأيام، والتكلفة الثابتة</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="table-year-filter" onchange="renderTable()" class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 outline-none focus:border-emerald-500">
+                        <option value="all">كل السنوات</option>
+                    </select>
+                    <select id="table-month-filter" onchange="renderTable()" class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 outline-none focus:border-emerald-500">
+                        <option value="all">كل الشهور</option>
+                        <option value="1">يناير (1)</option>
+                        <option value="2">فبراير (2)</option>
+                        <option value="3">مارس (3)</option>
+                        <option value="4">أبريل (4)</option>
+                        <option value="5">مايو (5)</option>
+                        <option value="6">يونيو (6)</option>
+                        <option value="7">يوليو (7)</option>
+                        <option value="8">أغسطس (8)</option>
+                        <option value="9">سبتمبر (9)</option>
+                        <option value="10">أكتوبر (10)</option>
+                        <option value="11">نوفمبر (11)</option>
+                        <option value="12">ديسمبر (12)</option>
+                    </select>
+                    <button onclick="confirmClearAll()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 text-sm font-medium transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>مسح الكل</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- الجدول المتجاوب -->
+            <div class="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
+                <table class="w-full text-right border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-sm border-b border-slate-200 dark:border-slate-700">
+                            <th class="py-3.5 px-4 font-bold">تاريخ السحب</th>
+                            <th class="py-3.5 px-4 font-bold">ترتيب السحبة في الشهر</th>
+                            <th class="py-3.5 px-4 font-bold">المدة عن السحبة السابقة</th>
+                            <th class="py-3.5 px-4 font-bold">التكلفة</th>
+                            <th class="py-3.5 px-4 font-bold">ملاحظات</th>
+                            <th class="py-3.5 px-4 font-bold text-center">إجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="records-tbody" class="divide-y divide-slate-100 dark:divide-slate-800 text-sm bg-white dark:bg-slate-900">
+                        <!-- يتم تعبئة الصفوف ديناميكياً -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- الفوتر -->
+    <footer class="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+            يتم حفظ جميع السجلات سحابياً ومحلياً بشكل تلقائي ودائم، ويمكنك مزامنتها على أي جهاز عبر رمز المزامنة الخاص بك.
+        </div>
+    </footer>
+
+    <!-- المنطق البرمجي + التكامل السحابي Firebase -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // مفاتيح التخزين المحلي
+        const STORAGE_KEY = 'sewage_pull_tracker_v2';
+        const COST_SETTING_KEY = 'sewage_pull_default_cost_v2';
+        const THEME_KEY = 'sewage_pull_theme_v2';
+        const SYNC_CODE_KEY = 'sewage_pull_sync_code_v1';
+
+        // المتغيرات العامة
+        let pullRecords = [];
+        let defaultPullCost = 120;
+        let currentChartMetric = 'count'; // 'count' أو 'cost'
+        let syncCode = '';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let unsubscribeSnapshot = null;
+        let isCloudReady = false;
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // كائنات الرسومات البيانية
+        let monthlyChartInstance = null;
+        let intervalChartInstance = null;
+        let yearlyChartInstance = null;
+
+        // أسماء الشهور بالعربية
+        const ARABIC_MONTHS = [
+            'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+            'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
+        ];
+
+        // تهيئة التطبيق عند التحميل
+        document.addEventListener('DOMContentLoaded', async () => {
+            initTheme();
+            loadSettings();
+            initSyncCode();
+            setTodayDate();
+            loadFromLocalStorage();
+            populateYearDropdowns();
+            updateDashboard();
+            await initFirebaseCloud();
+        });
+
+        // إدارة رمز المزامنة (Sync Code)
+        function initSyncCode() {
+            let savedCode = localStorage.getItem(SYNC_CODE_KEY);
+            if (!savedCode) {
+                savedCode = 'WTR-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+                localStorage.setItem(SYNC_CODE_KEY, savedCode);
+            }
+            syncCode = savedCode;
+            document.getElementById('current-sync-code-display').textContent = syncCode;
+        }
+
+        // تحديث مؤشر حالة السحابة في الشريط العلوي
+        function updateCloudStatus(state, text) {
+            const badge = document.getElementById('cloud-status-badge');
+            const icon = document.getElementById('cloud-status-icon');
+            const textEl = document.getElementById('cloud-status-text');
+
+            textEl.textContent = text;
+            if (state === 'synced') {
+                badge.className = 'inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/25 text-emerald-100 border border-emerald-400/40 hover:bg-emerald-500/35 transition';
+                icon.className = 'fa-solid fa-cloud-check text-emerald-300';
+            } else if (state === 'syncing') {
+                badge.className = 'inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/25 text-amber-100 border border-amber-400/40 hover:bg-amber-500/35 transition';
+                icon.className = 'fa-solid fa-arrows-rotate fa-spin text-amber-300';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-slate-500/30 text-slate-200 border border-slate-400/30 hover:bg-slate-500/40 transition';
+                icon.className = 'fa-solid fa-cloud text-slate-300';
+            }
+        }
+
+        // تهيئة Firebase Firestore للحفظ السحابي الدائم
+        async function initFirebaseCloud() {
+            try {
+                if (typeof __firebase_config === 'undefined') {
+                    updateCloudStatus('offline', 'محفوظ محلياً');
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                updateCloudStatus('syncing', 'جاري الاتصال بالسحابة...');
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                isCloudReady = true;
+                subscribeToCloudData();
+            } catch (err) {
+                console.error('Firebase init error:', err);
+                updateCloudStatus('offline', 'محفوظ على الجهاز');
+            }
+        }
+
+        // الاستماع الفوري للتغييرات من السحابة
+        function subscribeToCloudData() {
+            if (!isCloudReady || !currentUser || !db) return;
+            if (unsubscribeSnapshot) unsubscribeSnapshot();
+
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sewage_logs', syncCode);
+            
+            unsubscribeSnapshot = onSnapshot(docRef, (snapshot) => {
+                if (snapshot.exists()) {
+                    const data = snapshot.data();
+                    if (Array.isArray(data.records)) {
+                        pullRecords = data.records;
+                        saveToLocalStorageOnly();
+                    }
+                    if (data.defaultCost && !isNaN(Number(data.defaultCost))) {
+                        defaultPullCost = Number(data.defaultCost);
+                        localStorage.setItem(COST_SETTING_KEY, defaultPullCost);
+                        updateCostUI();
+                    }
+                    populateYearDropdowns();
+                    updateDashboard();
+                    updateCloudStatus('synced', 'محفوظ سحابياً');
+                } else {
+                    // إذا كانت هناك بيانات محلية غير مرفوعة بعد، نرفعها للسحابة
+                    if (pullRecords.length > 0) {
+                        saveToCloud();
+                    } else {
+                        updateCloudStatus('synced', 'محفوظ سحابياً');
+                    }
+                }
+            }, (error) => {
+                console.error('Snapshot listener error:', error);
+                updateCloudStatus('offline', 'محفوظ محلياً');
+            });
+        }
+
+        // حفظ البيانات في السحابة + المتصفح معاً
+        async function saveAllData() {
+            saveToLocalStorageOnly();
+            await saveToCloud();
+        }
+
+        async function saveToCloud() {
+            if (!isCloudReady || !currentUser || !db) return;
+            try {
+                updateCloudStatus('syncing', 'جاري الحفظ...');
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sewage_logs', syncCode);
+                await setDoc(docRef, {
+                    records: pullRecords,
+                    defaultCost: defaultPullCost,
+                    updatedAt: new Date().toISOString()
+                }, { merge: true });
+                updateCloudStatus('synced', 'محفوظ سحابياً');
+            } catch (e) {
+                console.error('Cloud save error:', e);
+                updateCloudStatus('offline', 'محفوظ محلياً');
+            }
+        }
+
+        // إدارة الوضع الليلي والنهاري
+        function initTheme() {
+            const savedTheme = localStorage.getItem(THEME_KEY);
+            const htmlEl = document.documentElement;
+            const iconEl = document.getElementById('theme-icon');
+            if (savedTheme === 'dark') {
+                htmlEl.classList.add('dark');
+                iconEl.className = 'fa-solid fa-sun text-amber-300';
+            } else {
+                htmlEl.classList.remove('dark');
+                iconEl.className = 'fa-solid fa-moon';
+            }
+        }
+
+        window.toggleTheme = function() {
+            const htmlEl = document.documentElement;
+            const iconEl = document.getElementById('theme-icon');
+            const isDark = htmlEl.classList.toggle('dark');
+            
+            localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+            iconEl.className = isDark ? 'fa-solid fa-sun text-amber-300' : 'fa-solid fa-moon';
+            updateDashboard();
+        };
+
+        // تحديث واجهة السعر الثابت
+        function updateCostUI() {
+            document.getElementById('global-cost-input').value = defaultPullCost;
+            document.getElementById('form-fixed-cost-display').textContent = `${defaultPullCost} ر.س`;
+            if (!document.getElementById('entry-id').value) {
+                document.getElementById('submit-btn-text').textContent = `تسجيل السحبة (${defaultPullCost} ر.س)`;
+            }
+        }
+
+        // تحميل إعداد التكلفة الافتراضية (120 ر.س)
+        function loadSettings() {
+            const savedCost = localStorage.getItem(COST_SETTING_KEY);
+            if (savedCost && !isNaN(parseFloat(savedCost)) && parseFloat(savedCost) > 0) {
+                defaultPullCost = parseFloat(savedCost);
+            } else {
+                defaultPullCost = 120;
+            }
+            updateCostUI();
+        }
+
+        // تحديث السعر الافتراضي للسحبة
+        window.updateDefaultCost = async function(val) {
+            const parsed = parseFloat(val);
+            if (isNaN(parsed) || parsed <= 0) {
+                document.getElementById('global-cost-input').value = defaultPullCost;
+                showToast('يرجى إدخال مبلغ صحيح أكبر من صفر', 'error');
+                return;
+            }
+            defaultPullCost = parsed;
+            localStorage.setItem(COST_SETTING_KEY, defaultPullCost);
+            updateCostUI();
+            updateDashboard();
+            await saveToCloud();
+            showToast(`تم تحديث التكلفة الافتراضية للسحبة إلى ${defaultPullCost} ر.س`, 'info');
+        };
+
+        // تعيين تاريخ اليوم
+        window.setTodayDate = function() {
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            document.getElementById('entry-date').value = `${yyyy}-${mm}-${dd}`;
+        };
+
+        // جلب السجلات من المتصفح
+        function loadFromLocalStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    pullRecords = JSON.parse(raw);
+                }
+            } catch (e) {
+                pullRecords = [];
+            }
+        }
+
+        function saveToLocalStorageOnly() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(pullRecords));
+            } catch (e) {
+                console.error('LocalStorage error:', e);
+            }
+        }
+
+        // معالجة إضافة أو تعديل سحبة
+        window.handleFormSubmit = async function(event) {
+            event.preventDefault();
+            
+            const idInput = document.getElementById('entry-id').value;
+            const dateVal = document.getElementById('entry-date').value;
+            const notes = document.getElementById('entry-notes').value.trim();
+
+            if (!dateVal) {
+                showToast('يرجى تحديد تاريخ السحب', 'error');
+                return;
+            }
+
+            if (idInput) {
+                const index = pullRecords.findIndex(r => r.id === idInput);
+                if (index !== -1) {
+                    pullRecords[index] = {
+                        ...pullRecords[index],
+                        date: dateVal,
+                        notes
+                    };
+                    showToast('تم تحديث بيانات السحبة بنجاح', 'success');
+                }
+            } else {
+                const newRecord = {
+                    id: 'pull_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                    date: dateVal,
+                    cost: defaultPullCost,
+                    notes
+                };
+                pullRecords.push(newRecord);
+                showToast(`تم تسجيل السحبة (${defaultPullCost} ر.س) وحفظها سحابياً`, 'success');
+            }
+
+            resetForm();
+            populateYearDropdowns(new Date(dateVal).getFullYear());
+            updateDashboard();
+            await saveAllData();
+        };
+
+        // إعادة تعيين النموذج
+        window.resetForm = function() {
+            document.getElementById('pull-form').reset();
+            document.getElementById('entry-id').value = '';
+            document.getElementById('form-title').textContent = 'تسجيل عملية سحب جديدة';
+            document.getElementById('submit-btn').innerHTML = `<i class="fa-solid fa-check-circle"></i><span id="submit-btn-text">تسجيل السحبة (${defaultPullCost} ر.س)</span>`;
+            document.getElementById('cancel-edit-btn').classList.add('hidden');
+            setTodayDate();
+        };
+
+        // تعبئة النموذج للتعديل
+        window.editRecord = function(id) {
+            const rec = pullRecords.find(r => r.id === id);
+            if (!rec) return;
+
+            document.getElementById('entry-id').value = rec.id;
+            document.getElementById('entry-date').value = rec.date;
+            document.getElementById('entry-notes').value = rec.notes || '';
+
+            document.getElementById('form-title').textContent = 'تعديل سجل السحبة';
+            document.getElementById('submit-btn').innerHTML = '<i class="fa-solid fa-pen-to-square"></i><span>حفظ التعديلات</span>';
+            document.getElementById('cancel-edit-btn').classList.remove('hidden');
+
+            document.getElementById('pull-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+
+        // حذف سحبة
+        window.deleteRecord = function(id) {
+            openConfirmModal(
+                'حذف سجل السحبة',
+                'هل أنت متأكد من حذف هذه السحبة؟ سيتم تحديث ترتيب السحبات والمدد الزمنية تلقائياً.',
+                async () => {
+                    pullRecords = pullRecords.filter(r => r.id !== id);
+                    populateYearDropdowns();
+                    updateDashboard();
+                    await saveAllData();
+                    showToast('تم حذف السجل بنجاح', 'info');
+                }
+            );
+        };
+
+        // مسح جميع السجلات
+        window.confirmClearAll = function() {
+            if (pullRecords.length === 0) {
+                showToast('السجل فارغ بالفعل', 'info');
+                return;
+            }
+            openConfirmModal(
+                'مسح جميع السجلات',
+                'سيتم حذف كافة عمليات السحب المحفوظة نهائياً. هل تريد المتابعة؟',
+                async () => {
+                    pullRecords = [];
+                    populateYearDropdowns();
+                    updateDashboard();
+                    await saveAllData();
+                    showToast('تم مسح جميع السجلات', 'info');
+                }
+            );
+        };
+
+        // إثراء البيانات: حساب ترتيب السحبة في الشهر والفاصل الزمني بالأيام
+        function getEnrichedRecords() {
+            const sorted = [...pullRecords].sort((a, b) => new Date(a.date) - new Date(b.date));
+            
+            const monthTotals = {};
+            sorted.forEach(rec => {
+                const d = new Date(rec.date);
+                const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
+                monthTotals[key] = (monthTotals[key] || 0) + 1;
+            });
+
+            const monthRunningIndex = {};
+
+            return sorted.map((rec, idx) => {
+                const d = new Date(rec.date);
+                const year = d.getFullYear();
+                const month = d.getMonth() + 1;
+                const key = `${year}-${month}`;
+
+                monthRunningIndex[key] = (monthRunningIndex[key] || 0) + 1;
+                const pullIndexInMonth = monthRunningIndex[key];
+                const totalInMonth = monthTotals[key];
+
+                let daysSincePrev = null;
+                if (idx > 0) {
+                    const prevDate = new Date(sorted[idx - 1].date);
+                    const currDate = new Date(rec.date);
+                    daysSincePrev = Math.round((currDate - prevDate) / (1000 * 60 * 60 * 24));
+                }
+
+                const effectiveCost = (rec.cost !== undefined && rec.cost !== null) ? Number(rec.cost) : defaultPullCost;
+
+                return {
+                    ...rec,
+                    cost: effectiveCost,
+                    year,
+                    month,
+                    monthName: ARABIC_MONTHS[month - 1],
+                    pullIndexInMonth,
+                    totalInMonth,
+                    daysSincePrev
+                };
+            });
+        }
+
+        // تعبئة قوائم السنوات
+        function populateYearDropdowns(preferredYear = null) {
+            const yearsSet = new Set();
+            const currentYear = new Date().getFullYear();
+            yearsSet.add(currentYear);
+
+            pullRecords.forEach(r => {
+                const y = new Date(r.date).getFullYear();
+                if (!isNaN(y)) yearsSet.add(y);
+            });
+
+            const sortedYears = Array.from(yearsSet).sort((a, b) => b - a);
+
+            const primarySelect = document.getElementById('primary-year-select');
+            const compareSelect = document.getElementById('compare-year-select');
+            const tableFilter = document.getElementById('table-year-filter');
+
+            const oldPrimary = preferredYear || primarySelect.value;
+            const oldCompare = compareSelect.value;
+            const oldTable = tableFilter.value;
+
+            primarySelect.innerHTML = sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+            if (oldPrimary && sortedYears.includes(Number(oldPrimary))) {
+                primarySelect.value = oldPrimary;
+            } else if (sortedYears.length > 0) {
+                primarySelect.value = sortedYears[0];
+            }
+
+            compareSelect.innerHTML = `<option value="none">بدون مقارنة</option>` + 
+                sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+            if (oldCompare && (oldCompare === 'none' || sortedYears.includes(Number(oldCompare)))) {
+                compareSelect.value = oldCompare;
+            } else if (sortedYears.length > 1) {
+                compareSelect.value = sortedYears[1];
+            }
+
+            tableFilter.innerHTML = `<option value="all">كل السنوات</option>` + 
+                sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+            if (oldTable && (oldTable === 'all' || sortedYears.includes(Number(oldTable)))) {
+                tableFilter.value = oldTable;
+            }
+        }
+
+        // التبديل بين عرض "عدد المرات" و "التكلفة" في الرسم البياني الشهري
+        window.setChartMetric = function(metric) {
+            currentChartMetric = metric;
+            const countBtn = document.getElementById('metric-count-btn');
+            const costBtn = document.getElementById('metric-cost-btn');
+
+            const activeClasses = 'px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-sm transition';
+            const inactiveClasses = 'px-3 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition';
+
+            if (metric === 'count') {
+                countBtn.className = activeClasses;
+                costBtn.className = inactiveClasses;
+            } else {
+                costBtn.className = activeClasses;
+                countBtn.className = inactiveClasses;
+            }
+
+            renderMonthlyChart();
+        };
+
+        // تحديث لوحة المعلومات بالكامل
+        window.updateDashboard = function() {
+            const enriched = getEnrichedRecords();
+            updateKPICards(enriched);
+            renderMonthlyChart();
+            renderIntervalChart(enriched);
+            renderYearlyChart();
+            renderTable(enriched);
+        };
+
+        // تحديث البطاقات الإحصائية الأربعة
+        function updateKPICards(enriched) {
+            const lastDateEl = document.getElementById('kpi-last-date');
+            const daysSinceEl = document.getElementById('kpi-days-since');
+            const monthTitleEl = document.getElementById('kpi-month-title');
+            const monthCountEl = document.getElementById('kpi-month-count');
+            const monthAlertEl = document.getElementById('kpi-month-alert');
+            const monthCostEl = document.getElementById('kpi-month-cost');
+            const avgDaysEl = document.getElementById('kpi-avg-days');
+            const nextDateEl = document.getElementById('kpi-next-date');
+
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            if (enriched.length === 0) {
+                lastDateEl.textContent = '--/--/----';
+                daysSinceEl.textContent = 'أضف أول سحبة للبدء';
+                daysSinceEl.className = 'text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 inline-block px-2.5 py-1 rounded-lg';
+                
+                monthTitleEl.textContent = `سحبات شهر ${ARABIC_MONTHS[today.getMonth()]}`;
+                monthCountEl.textContent = '0 مرات';
+                monthAlertEl.classList.add('hidden');
+                monthCostEl.textContent = 'التكلفة الشهرية: 0 ر.س';
+
+                avgDaysEl.textContent = 'كل -- يوم';
+                nextDateEl.textContent = 'الموعد المتوقع: --/--/----';
+            } else {
+                // 1. آخر سحبة والمدة المنقضية
+                const latest = enriched[enriched.length - 1];
+                lastDateEl.textContent = formatDateArabic(latest.date);
+
+                const lastD = new Date(latest.date);
+                lastD.setHours(0, 0, 0, 0);
+                const diffFromToday = Math.round((today - lastD) / (1000 * 60 * 60 * 24));
+
+                if (diffFromToday === 0) {
+                    daysSinceEl.textContent = 'تم السحب اليوم';
+                    daysSinceEl.className = 'text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 inline-block px-2.5 py-1 rounded-lg';
+                } else if (diffFromToday > 0) {
+                    daysSinceEl.textContent = `منذ ${diffFromToday} ${formatArabicDays(diffFromToday)}`;
+                    daysSinceEl.className = 'text-xs font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/80 inline-block px-2.5 py-1 rounded-lg';
+                } else {
+                    daysSinceEl.textContent = `موعد مجدول بعد ${Math.abs(diffFromToday)} ${formatArabicDays(Math.abs(diffFromToday))}`;
+                    daysSinceEl.className = 'text-xs font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/80 inline-block px-2.5 py-1 rounded-lg';
+                }
+
+                // 2. متوسط الفاصل الزمني والتوقع القادم
+                const validIntervals = enriched.filter(r => r.daysSincePrev !== null && r.daysSincePrev > 0);
+                if (validIntervals.length > 0) {
+                    const sumDays = validIntervals.reduce((acc, r) => acc + r.daysSincePrev, 0);
+                    const avgDays = Math.round(sumDays / validIntervals.length);
+                    avgDaysEl.textContent = `كل ${avgDays} ${formatArabicDays(avgDays)}`;
+
+                    const predictedDate = new Date(lastD);
+                    predictedDate.setDate(predictedDate.getDate() + avgDays);
+                    const predStr = predictedDate.toISOString().split('T')[0];
+                    const remDays = Math.round((predictedDate - today) / (1000 * 60 * 60 * 24));
+
+                    let remText = '';
+                    if (remDays > 2) {
+                        remText = `(متبقي ${remDays} ${formatArabicDays(remDays)})`;
+                    } else if (remDays >= 0) {
+                        remText = remDays === 0 ? '(الموعد اليوم!)' : `(اقترب الموعد: متبقي ${formatArabicDays(remDays)})`;
+                        daysSinceEl.textContent += ' • اقترب موعد السحب';
+                        daysSinceEl.className = 'text-xs font-bold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-950/80 inline-block px-2.5 py-1 rounded-lg';
+                    } else {
+                        remText = `(تجاوز بـ ${Math.abs(remDays)} ${formatArabicDays(Math.abs(remDays))})`;
+                    }
+
+                    nextDateEl.textContent = `المتوقع: ${formatDateShort(predStr)} ${remText}`;
+                } else {
+                    avgDaysEl.textContent = 'تحتاج سحبتين+';
+                    nextDateEl.textContent = 'سجل سحبة أخرى لحساب التوقع';
+                }
+
+                // 3. سحبات الشهر الحالي أو آخر شهر مسجل
+                const currentMonthRecs = enriched.filter(r => r.year === today.getFullYear() && r.month === (today.getMonth() + 1));
+                let targetMonthRecs = currentMonthRecs;
+                let targetMonthName = ARABIC_MONTHS[today.getMonth()];
+                let targetYear = today.getFullYear();
+
+                if (currentMonthRecs.length === 0) {
+                    targetMonthName = latest.monthName;
+                    targetYear = latest.year;
+                    targetMonthRecs = enriched.filter(r => r.year === latest.year && r.month === latest.month);
+                }
+
+                const mCount = targetMonthRecs.length;
+                const mCost = targetMonthRecs.reduce((sum, r) => sum + r.cost, 0);
+
+                monthTitleEl.textContent = `سحبات ${targetMonthName} ${targetYear}`;
+                monthCountEl.textContent = `${mCount} ${mCount === 1 ? 'مرة' : mCount === 2 ? 'مرتين' : mCount <= 10 ? 'مرات' : 'مرة'}`;
+                monthCostEl.textContent = `التكلفة الشهرية: ${mCost.toLocaleString('en-US')} ر.س`;
+
+                if (mCount >= 5) {
+                    monthAlertEl.textContent = 'سحب مرتفع (5+)';
+                    monthAlertEl.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 inline-block';
+                } else {
+                    monthAlertEl.classList.add('hidden');
+                }
+            }
+
+            // 4. إجمالي السنة المختارة في الرسم البياني
+            const selectedYear = Number(document.getElementById('primary-year-select').value) || today.getFullYear();
+            document.getElementById('kpi-year-label').textContent = `إجمالي سحبات سنة ${selectedYear}`;
+            
+            const yearRecords = enriched.filter(r => r.year === selectedYear);
+            const totalCount = yearRecords.length;
+            const totalCost = yearRecords.reduce((sum, r) => sum + r.cost, 0);
+
+            document.getElementById('kpi-year-count').textContent = `${totalCount} ${totalCount === 1 ? 'سحبة' : totalCount === 2 ? 'سحبتين' : totalCount <= 10 ? 'سحبات' : 'سحبة'}`;
+            document.getElementById('kpi-year-cost').textContent = `إجمالي التكلفة: ${totalCost.toLocaleString('en-US')} ر.س`;
+        }
+
+        function getChartThemeColors() {
+            const isDark = document.documentElement.classList.contains('dark');
+            return {
+                textColor: isDark ? '#cbd5e1' : '#475569',
+                gridColor: isDark ? 'rgba(51, 65, 85, 0.5)' : '#f1f5f9'
+            };
+        }
+
+        // 1. الرسم البياني للمقارنة الشهرية
+        function renderMonthlyChart() {
+            const ctx = document.getElementById('monthlyChart').getContext('2d');
+            const primaryYear = Number(document.getElementById('primary-year-select').value);
+            const compareYearVal = document.getElementById('compare-year-select').value;
+            const theme = getChartThemeColors();
+
+            const getMonthlyMetricData = (year) => {
+                const counts = new Array(12).fill(0);
+                const costs = new Array(12).fill(0);
+                pullRecords.forEach(r => {
+                    const d = new Date(r.date);
+                    if (d.getFullYear() === year) {
+                        const m = d.getMonth();
+                        counts[m] += 1;
+                        costs[m] += (r.cost !== undefined ? Number(r.cost) : defaultPullCost);
+                    }
+                });
+                return currentChartMetric === 'count' ? counts : costs;
+            };
+
+            const unitSuffix = currentChartMetric === 'count' ? 'مرة' : 'ر.س';
+
+            const datasets = [
+                {
+                    label: `${primaryYear} (${unitSuffix})`,
+                    data: getMonthlyMetricData(primaryYear),
+                    backgroundColor: 'rgba(16, 185, 129, 0.85)',
+                    borderColor: '#059669',
+                    borderWidth: 1,
+                    borderRadius: 6,
+                    barPercentage: 0.7
+                }
+            ];
+
+            if (compareYearVal !== 'none' && Number(compareYearVal) !== primaryYear) {
+                const compYear = Number(compareYearVal);
+                datasets.push({
+                    label: `${compYear} (${unitSuffix})`,
+                    data: getMonthlyMetricData(compYear),
+                    backgroundColor: 'rgba(245, 158, 11, 0.85)',
+                    borderColor: '#d97706',
+                    borderWidth: 1,
+                    borderRadius: 6,
+                    barPercentage: 0.7
+                });
+            }
+
+            if (monthlyChartInstance) {
+                monthlyChartInstance.destroy();
+            }
+
+            monthlyChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ARABIC_MONTHS,
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                color: theme.textColor,
+                                font: { family: 'Tajawal', size: 13, weight: 'bold' }
+                            }
+                        },
+                        tooltip: {
+                            rtl: true,
+                            titleFont: { family: 'Tajawal', size: 14 },
+                            bodyFont: { family: 'Tajawal', size: 13 },
+                            callbacks: {
+                                label: function(context) {
+                                    const val = context.parsed.y;
+                                    if (currentChartMetric === 'count') {
+                                        return ` ${context.dataset.label}: ${val} ${val <= 10 && val >= 3 ? 'مرات' : 'مرة'} (${(val * defaultPullCost).toLocaleString('en-US')} ر.س)`;
+                                    }
+                                    return ` ${context.dataset.label}: ${val.toLocaleString('en-US')} ر.س`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                color: theme.textColor,
+                                stepSize: currentChartMetric === 'count' ? 1 : undefined,
+                                font: { family: 'Tajawal' }
+                            },
+                            title: {
+                                display: true,
+                                text: currentChartMetric === 'count' ? 'عدد مرات السحب' : 'التكلفة (ر.س)',
+                                color: theme.textColor,
+                                font: { family: 'Tajawal', weight: 'bold' }
+                            },
+                            grid: { color: theme.gridColor }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: {
+                                color: theme.textColor,
+                                font: { family: 'Tajawal', weight: 'bold' }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 2. الرسم البياني للفواصل الزمنية بالأيام
+        function renderIntervalChart(enriched) {
+            const ctx = document.getElementById('intervalChart').getContext('2d');
+            const theme = getChartThemeColors();
+            
+            const intervals = enriched.filter(r => r.daysSincePrev !== null).slice(-15);
+            const labels = intervals.map(r => formatDateShort(r.date));
+            const data = intervals.map(r => r.daysSincePrev);
+
+            if (intervalChartInstance) {
+                intervalChartInstance.destroy();
+            }
+
+            intervalChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels.length ? labels : ['لا توجد بيانات كافية'],
+                    datasets: [{
+                        label: 'عدد الأيام عن السحبة السابقة',
+                        data: data.length ? data : [0],
+                        borderColor: '#0284c7',
+                        backgroundColor: 'rgba(14, 165, 233, 0.15)',
+                        borderWidth: 3,
+                        pointBackgroundColor: '#0369a1',
+                        pointRadius: 5,
+                        pointHoverRadius: 7,
+                        fill: true,
+                        tension: 0.35
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            rtl: true,
+                            titleFont: { family: 'Tajawal' },
+                            bodyFont: { family: 'Tajawal' },
+                            callbacks: {
+                                label: (ctx) => ` الفاصل الزمني: ${ctx.parsed.y} ${formatArabicDays(ctx.parsed.y)}`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: theme.textColor, font: { family: 'Tajawal' } },
+                            title: {
+                                display: true,
+                                text: 'عدد الأيام',
+                                color: theme.textColor,
+                                font: { family: 'Tajawal', weight: 'bold' }
+                            },
+                            grid: { color: theme.gridColor }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: theme.textColor, font: { family: 'Tajawal', size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 3. الرسم البياني للمقارنة السنوية
+        function renderYearlyChart() {
+            const ctx = document.getElementById('yearlyChart').getContext('2d');
+            const theme = getChartThemeColors();
+            
+            const yearlyMap = {};
+            pullRecords.forEach(r => {
+                const y = new Date(r.date).getFullYear();
+                if (!yearlyMap[y]) {
+                    yearlyMap[y] = { count: 0, cost: 0 };
+                }
+                yearlyMap[y].count += 1;
+                yearlyMap[y].cost += (r.cost !== undefined ? Number(r.cost) : defaultPullCost);
+            });
+
+            const years = Object.keys(yearlyMap).sort();
+            const counts = years.map(y => yearlyMap[y].count);
+            const costs = years.map(y => yearlyMap[y].cost);
+
+            if (yearlyChartInstance) {
+                yearlyChartInstance.destroy();
+            }
+
+            yearlyChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: years.length ? years : ['لا توجد بيانات'],
+                    datasets: [
+                        {
+                            label: 'عدد السحبات',
+                            data: counts.length ? counts : [0],
+                            backgroundColor: 'rgba(13, 148, 136, 0.85)',
+                            borderRadius: 6,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'إجمالي التكلفة (ر.س)',
+                            data: costs.length ? costs : [0],
+                            backgroundColor: 'rgba(245, 158, 11, 0.8)',
+                            borderRadius: 6,
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                color: theme.textColor,
+                                font: { family: 'Tajawal', size: 12, weight: 'bold' }
+                            }
+                        },
+                        tooltip: {
+                            rtl: true,
+                            titleFont: { family: 'Tajawal' },
+                            bodyFont: { family: 'Tajawal' }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            beginAtZero: true,
+                            ticks: { color: theme.textColor, stepSize: 1, font: { family: 'Tajawal' } },
+                            title: { display: true, text: 'عدد السحبات', color: theme.textColor, font: { family: 'Tajawal' } },
+                            grid: { color: theme.gridColor }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            beginAtZero: true,
+                            ticks: { color: theme.textColor, font: { family: 'Tajawal' } },
+                            title: { display: true, text: 'التكلفة (ر.س)', color: theme.textColor, font: { family: 'Tajawal' } },
+                            grid: { drawOnChartArea: false }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: theme.textColor, font: { family: 'Tajawal', weight: 'bold' } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // عرض الجدول التفصيلي
+        window.renderTable = function(enrichedData = null) {
+            const enriched = enrichedData || getEnrichedRecords();
+            const tbody = document.getElementById('records-tbody');
+            const yearFilter = document.getElementById('table-year-filter').value;
+            const monthFilter = document.getElementById('table-month-filter').value;
+
+            const filtered = enriched.filter(rec => {
+                const matchYear = yearFilter === 'all' || rec.year === Number(yearFilter);
+                const matchMonth = monthFilter === 'all' || rec.month === Number(monthFilter);
+                return matchYear && matchMonth;
+            }).reverse();
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="py-10 text-center text-slate-400">
+                            <div class="flex flex-col items-center gap-2">
+                                <i class="fa-solid fa-truck-droplet text-3xl text-slate-300 dark:text-slate-700"></i>
+                                <p class="font-medium text-slate-500 dark:text-slate-400">لا توجد عمليات سحب مسجلة مطابقة للبحث</p>
+                                <button onclick="loadSampleData()" class="mt-1 text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-bold">
+                                    اضغط هنا لتحميل بيانات تجريبية جاهزة
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(rec => {
+                const isHighFrequency = rec.totalInMonth >= 5;
+                const orderBadgeClass = isHighFrequency
+                    ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60'
+                    : 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800/60';
+                
+                const orderBadge = `
+                    <span class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg border ${orderBadgeClass}">
+                        <span>السحبة ${rec.pullIndexInMonth} من ${rec.totalInMonth} في ${rec.monthName}</span>
+                        ${isHighFrequency ? '<i class="fa-solid fa-fire text-rose-500" title="شهر ذو سحب مرتفع (5 مرات فأكثر)"></i>' : ''}
+                    </span>
+                `;
+
+                let durationBadge = `<span class="text-xs text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">أول سحبة مسجلة</span>`;
+                if (rec.daysSincePrev !== null) {
+                    if (rec.daysSincePrev === 0) {
+                        durationBadge = `<span class="text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/70 px-2.5 py-1 rounded-lg">في نفس اليوم</span>`;
+                    } else if (rec.daysSincePrev <= 6) {
+                        durationBadge = `<span class="text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/70 px-2.5 py-1 rounded-lg"><i class="fa-solid fa-bolt ml-1"></i>بعد ${rec.daysSincePrev} ${formatArabicDays(rec.daysSincePrev)}</span>`;
+                    } else {
+                        durationBadge = `<span class="text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70 px-2.5 py-1 rounded-lg"><i class="fa-regular fa-clock ml-1"></i>بعد ${rec.daysSincePrev} ${formatArabicDays(rec.daysSincePrev)}</span>`;
+                    }
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                        <td class="py-3.5 px-4 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                            ${formatDateArabic(rec.date)}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            ${orderBadge}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            ${durationBadge}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="font-bold text-slate-700 dark:text-slate-200">${rec.cost.toLocaleString('en-US')}</span> <span class="text-xs text-slate-400">ر.س</span>
+                        </td>
+                        <td class="py-3.5 px-4 text-slate-600 dark:text-slate-400 max-w-xs truncate" title="${rec.notes || ''}">
+                            ${rec.notes || '<span class="text-slate-300 dark:text-slate-700">-</span>'}
+                        </td>
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            <div class="flex items-center justify-center gap-1.5">
+                                <button onclick="editRecord('${rec.id}')" class="p-2 rounded-lg text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/60 transition" title="تعديل">
+                                    <i class="fa-solid fa-pen"></i>
+                                </button>
+                                <button onclick="deleteRecord('${rec.id}')" class="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition" title="حذف">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        // تحميل بيانات تجريبية واقعية (تشمل 5 سحبات في الشهر وتواريخ 2026/12/23 و 2027/01/01 بتكلفة 120 ر.س)
+        window.loadSampleData = function() {
+            const sampleRecords = [
+                { id: 'smp_1', date: '2026-01-12', cost: 120, notes: 'سحب اعتيادي' },
+                { id: 'smp_2', date: '2026-01-28', cost: 120, notes: '' },
+                { id: 'smp_3', date: '2026-03-10', cost: 120, notes: '' },
+                { id: 'smp_4', date: '2026-03-27', cost: 120, notes: '' },
+                { id: 'smp_5', date: '2026-06-08', cost: 120, notes: 'بداية الصيف' },
+                { id: 'smp_6', date: '2026-06-21', cost: 120, notes: '' },
+                { id: 'smp_7', date: '2026-09-14', cost: 120, notes: '' },
+                { id: 'smp_8', date: '2026-11-05', cost: 120, notes: '' },
+                { id: 'smp_9', date: '2026-11-22', cost: 120, notes: '' },
+                // شهر ديسمبر 2026: 5 سحبات في نفس الشهر تنتهي بتاريخ 2026-12-23
+                { id: 'smp_10', date: '2026-12-02', cost: 120, notes: 'السحبة الأولى في ديسمبر' },
+                { id: 'smp_11', date: '2026-12-07', cost: 120, notes: 'بعد الأمطار' },
+                { id: 'smp_12', date: '2026-12-12', cost: 120, notes: 'ضيوف في المنزل' },
+                { id: 'smp_13', date: '2026-12-17', cost: 120, notes: '' },
+                { id: 'smp_14', date: '2026-12-23', cost: 120, notes: 'السحبة الخامسة في ديسمبر' },
+                // عام 2027: تبدأ بتاريخ 2027-01-01 (الفرق 9 أيام عن 2026-12-23)
+                { id: 'smp_15', date: '2027-01-01', cost: 120, notes: 'أول سحبة في 2027 (بعد 9 أيام)' },
+                { id: 'smp_16', date: '2027-01-14', cost: 120, notes: 'بعد 13 يوم' },
+                { id: 'smp_17', date: '2027-02-02', cost: 120, notes: 'انتظام معدل السحب' }
+            ];
+
+            const applySample = async () => {
+                pullRecords = sampleRecords;
+                populateYearDropdowns(2027);
+                document.getElementById('compare-year-select').value = '2026';
+                updateDashboard();
+                await saveAllData();
+                showToast('تم تحميل البيانات التجريبية وحفظها سحابياً', 'success');
+            };
+
+            if (pullRecords.length > 0) {
+                openConfirmModal(
+                    'استبدال السجلات الحالية',
+                    'سيتم استبدال سجلاتك الحالية بالبيانات التجريبية التوضيحية. هل ترغب في المتابعة؟',
+                    applySample
+                );
+            } else {
+                applySample();
+            }
+        };
+
+        // تصدير البيانات كملف CSV (Excel)
+        window.exportCSV = function() {
+            if (pullRecords.length === 0) {
+                showToast('لا توجد سجلات لتصديرها', 'error');
+                return;
+            }
+            const enriched = getEnrichedRecords();
+            let csvContent = '\uFEFF';
+            csvContent += 'تاريخ السحب,ترتيب السحبة في الشهر,المدة عن السابقة (يوم),التكلفة (ر.س),ملاحظات\n';
+
+            enriched.forEach(r => {
+                const orderText = `السحبة ${r.pullIndexInMonth} من ${r.totalInMonth} في ${r.monthName}`;
+                const days = r.daysSincePrev !== null ? r.daysSincePrev : '-';
+                const notesClean = `"${(r.notes || '').replace(/"/g, '""')}"`;
+                csvContent += `${r.date},${orderText},${days},${r.cost},${notesClean}\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `سجل_سحب_الصرف_الصحي_${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+            URL.revokeObjectURL(url);
+            showToast('تم تصدير ملف Excel بنجاح', 'success');
+        };
+
+        // دوال نافذة رمز المزامنة
+        window.openSyncModal = function() {
+            document.getElementById('current-sync-code-display').textContent = syncCode;
+            const modal = document.getElementById('sync-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeSyncModal = function() {
+            const modal = document.getElementById('sync-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.copySyncCode = function() {
+            const tempInput = document.createElement('input');
+            tempInput.value = syncCode;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast('تم نسخ رمز المزامنة بنجاح', 'success');
+        };
+
+        window.applyNewSyncCode = function() {
+            const inputVal = document.getElementById('new-sync-code-input').value.trim().toUpperCase();
+            if (!inputVal || inputVal.length < 4) {
+                showToast('يرجى إدخال رمز مزامنة صحيح', 'error');
+                return;
+            }
+            syncCode = inputVal;
+            localStorage.setItem(SYNC_CODE_KEY, syncCode);
+            document.getElementById('current-sync-code-display').textContent = syncCode;
+            document.getElementById('new-sync-code-input').value = '';
+            closeSyncModal();
+            updateCloudStatus('syncing', 'جاري جلب البيانات...');
+            subscribeToCloudData();
+            showToast(`تم الربط برمز المزامنة: ${syncCode}`, 'success');
+        };
+
+        // دوال تنسيق النصوص والتواريخ
+        function formatArabicDays(num) {
+            if (num === 1) return 'يوم';
+            if (num === 2) return 'يومين';
+            if (num >= 3 && num <= 10) return 'أيام';
+            return 'يوماً';
+        }
+
+        function formatDateArabic(dateStr) {
+            const d = new Date(dateStr);
+            if (isNaN(d)) return dateStr;
+            return `${d.getDate()} ${ARABIC_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+        }
+
+        function formatDateShort(dateStr) {
+            const parts = dateStr.split('-');
+            if (parts.length !== 3) return dateStr;
+            return `${parts[2]}/${parts[1]}/${parts[0].slice(2)}`;
+        }
+
+        // نظام التنبيهات العائمة (Toast)
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 dark:bg-slate-700 text-white'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-exclamation',
+                info: 'fa-circle-info'
+            };
+
+            toast.className = `${colors[type]} px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm font-bold transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type]} text-base"></i><span>${message}</span>`;
+            
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // نافذة التأكيد المخصصة
+        let pendingConfirmCallback = null;
+
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            pendingConfirmCallback = onConfirm;
+            
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            document.getElementById('modal-confirm-btn').onclick = () => {
+                if (pendingConfirmCallback) pendingConfirmCallback();
+                closeConfirmModal();
+            };
+        }
+
+        window.closeConfirmModal = function() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            pendingConfirmCallback = null;
+        };
+    </script>
+</body>
+</html>
